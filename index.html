@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>해로·토로 AR 뱃지 | 75mm 명찰 AR 데모</title>
+<meta name="description" content="해로·토로 사진을 카메라로 비추면 두 친구가 춤을 춥니다. 75mm 수제 명찰용 AR 데모.">
+<meta property="og:title" content="해로·토로 AR 뱃지">
+<meta property="og:description" content="사진을 카메라로 비추면 두 친구가 살아 움직여요!">
+<meta property="og:image" content="https://happysales-ui.github.io/ar-badge-demo/poster.png">
+<meta property="og:url" content="https://happysales-ui.github.io/ar-badge-demo/">
+<meta property="og:type" content="website">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --ink:#0b1020;
+    --card:#131a2e;
+    --line:rgba(255,255,255,.12);
+    --accent:#ffd23f;
+    --accent2:#5ee0a0;
+    --text:#f4f6fb;
+    --muted:#a6b0c8;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    background:var(--ink);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",sans-serif;
+    overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  a-scene{position:fixed;inset:0;width:100%;height:100%;}
+
+  /* MindAR가 읽는 영상: 화면에는 띄우지 않고 텍스처로만 사용 */
+  #ar-video{
+    position:fixed;left:0;bottom:0;width:2px;height:2px;
+    opacity:.01;pointer-events:none;z-index:-1;
+  }
+
+  /* ---------- 시작 화면 ---------- */
+  .screen{
+    position:fixed;inset:0;z-index:50;
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;
+    background:
+      radial-gradient(120% 80% at 50% 0%, #1b2445 0%, #0b1020 55%, #070a14 100%);
+  }
+  .screen.hidden{display:none;}
+  .card{
+    width:100%;max-width:380px;
+    background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    border:1px solid var(--line);
+    border-radius:24px;
+    padding:26px 22px 22px;
+    text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,.45);
+    backdrop-filter:blur(8px);
+  }
+  .kicker{
+    margin:0 0 10px;font-size:12px;letter-spacing:.14em;
+    color:var(--accent);font-weight:700;text-transform:uppercase;
+  }
+  h1{margin:0;font-size:30px;line-height:1.2;letter-spacing:-.02em;}
+  h1 .ar{
+    display:inline-block;padding:2px 8px;margin-left:2px;
+    background:var(--accent);color:#241a00;border-radius:8px;
+    font-size:22px;vertical-align:3px;font-weight:800;
+  }
+  .desc{margin:12px 0 18px;color:var(--muted);font-size:14.5px;line-height:1.6;}
+  .steps{
+    text-align:left;font-size:13.5px;line-height:1.75;color:#dbe2f2;
+    background:rgba(255,255,255,.045);border:1px solid var(--line);
+    border-radius:14px;padding:13px 15px;margin-bottom:18px;
+  }
+  .steps b{color:var(--accent2);font-weight:700;}
+  .preview{
+    position:relative;margin:0 0 16px;border-radius:14px;overflow:hidden;
+    border:1px solid var(--line);background:#0e1426;
+  }
+  .preview img{
+    display:block;width:100%;max-height:168px;object-fit:cover;object-position:center 64%;
+    filter:saturate(1.02);
+  }
+  .preview span{
+    position:absolute;left:10px;bottom:10px;
+    padding:6px 11px;border-radius:999px;
+    background:rgba(11,16,32,.82);border:1px solid rgba(255,255,255,.14);
+    font-size:11.5px;font-weight:700;color:#e9eefb;
+  }
+  button{
+    font-family:inherit;cursor:pointer;border:0;
+  }
+  #start-btn{
+    width:100%;padding:16px 18px;border-radius:16px;
+    background:linear-gradient(180deg,#ffe066,#f5c000);
+    color:#2a1f00;font-size:16.5px;font-weight:800;letter-spacing:-.01em;
+    box-shadow:0 10px 26px rgba(245,192,0,.28);
+    transition:transform .12s ease, filter .12s ease;
+  }
+  #start-btn:active{transform:scale(.985);filter:brightness(.96);}
+  #start-btn[disabled]{opacity:.6;pointer-events:none;}
+  .hint{margin:12px 0 0;font-size:12px;color:#8794b0;}
+
+  /* ---------- AR 안내 ---------- */
+  #scanhint{
+    position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    z-index:30;max-width:88vw;
+    padding:12px 18px;border-radius:999px;
+    background:rgba(11,16,32,.78);
+    border:1px solid rgba(255,255,255,.16);
+    backdrop-filter:blur(10px);
+    font-size:14px;font-weight:600;letter-spacing:-.01em;
+    text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    opacity:0;transition:opacity .35s ease, background .25s ease, color .25s ease;
+    pointer-events:none;
+  }
+  #scanhint.show{opacity:1;}
+  #scanhint.found{background:rgba(94,224,160,.92);color:#08220f;border-color:transparent;}
+
+  #sound-btn{
+    position:fixed;top:calc(16px + env(safe-area-inset-top));right:16px;
+    z-index:31;
+    padding:10px 14px;border-radius:999px;
+    background:rgba(11,16,32,.72);color:#eef2ff;
+    border:1px solid rgba(255,255,255,.18);
+    backdrop-filter:blur(10px);
+    font-size:13px;font-weight:700;
+    opacity:0;transition:opacity .3s ease;pointer-events:none;
+  }
+  #sound-btn.show{opacity:1;pointer-events:auto;}
+  #sound-btn:active{transform:scale(.97);}
+
+  /* ---------- 스캔 프레임 ---------- */
+  #frame{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(72vw,300px);aspect-ratio:4/3;
+    z-index:20;pointer-events:none;opacity:0;transition:opacity .4s ease;
+  }
+  #frame.show{opacity:1;}
+  #frame i{position:absolute;width:26px;height:26px;border:3px solid rgba(255,255,255,.9);border-radius:6px;}
+  #frame i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;}
+  #frame i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;}
+  #frame i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;}
+  #frame i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;}
+  #frame b{
+    position:absolute;left:8%;right:8%;height:2px;border-radius:2px;
+    background:linear-gradient(90deg,transparent,rgba(255,210,63,.95),transparent);
+    animation:scan 2.2s ease-in-out infinite;
+  }
+  @keyframes scan{0%,100%{top:6%;}50%{top:92%;}}
+
+  /* ---------- 오류 ---------- */
+  #error .card{max-width:360px;}
+  #error h2{margin:0 0 10px;font-size:20px;}
+  #error p{margin:0 0 8px;font-size:13.5px;line-height:1.7;color:var(--muted);}
+  #error .code{
+    display:block;margin-top:12px;font-size:11.5px;color:#6f7c99;
+    word-break:break-all;font-family:ui-monospace,Menlo,monospace;
+  }
+  #error button{
+    margin-top:16px;width:100%;padding:14px;border-radius:14px;
+    background:rgba(255,255,255,.1);color:#fff;font-size:15px;font-weight:700;
+    border:1px solid var(--line);
+  }
+  .mindar-ui-overlay{display:none !important;}
+</style>
+</head>
+<body>
+
+<!-- MindAR가 읽는 영상 (화면에는 보이지 않게) -->
+<video id="ar-video" src="./video.mp4" autoplay loop muted playsinline preload="auto" crossorigin="anonymous"></video>
+
+<a-scene
+  mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; maxTrack: 1; filterMinCF: 0.0001; filterBeta: 0.001; missTolerance: 5; warmupTolerance: 5;"
+  color-space="sRGB"
+  renderer="colorManagement: true; physicallyCorrectLights: true; antialias: true; alpha: true;"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  loading-screen="enabled: false">
+
+  <a-camera position="0 0 0" look-controls="enabled: false" cursor="rayOrigin: mouse"></a-camera>
+
+  <a-entity id="target" mindar-image-target="targetIndex: 0">
+    <!-- 영상 평면: 대상 사진 너비 = 1 unit, 영상 비율 16:9 -->
+    <a-entity ar-chroma-video="src: #ar-video; width: 1; height: 0.5625"></a-entity>
+  </a-entity>
+</a-scene>
+
+<div id="frame"><i></i><i></i><i></i><i></i><b></b></div>
+<div id="scanhint">해로·토로 사진을 카메라로 비춰 보세요!</div>
+<button id="sound-btn" type="button">🔈 소리 켜기</button>
+
+<div id="start-screen" class="screen">
+  <div class="card">
+    <p class="kicker">75mm 명찰 · AR 데모</p>
+    <h1>해로 · 토로 <span class="ar">AR</span></h1>
+    <p class="desc">사진 속 두 친구가<br>폴짝폴짝 춤을 춰요.</p>
+    <div class="preview">
+      <img src="./target-photo.jpg" alt="비출 사진: 해로·토로 블록 캐릭터">
+      <span>이 사진을 비춰 주세요</span>
+    </div>
+    <div class="steps">
+      <b>1.</b> 아래 버튼을 눌러 카메라를 켜세요<br>
+      <b>2.</b> 해로·토로 사진(또는 화면)을 비춰 보세요
+    </div>
+    <button id="start-btn" type="button">카메라 켜고 시작하기</button>
+    <p class="hint">카메라 권한을 ‘허용’해 주세요</p>
+  </div>
+</div>
+
+<div id="error" class="screen hidden">
+  <div class="card">
+    <h2>카메라를 열 수 없어요</h2>
+    <p id="error-msg">브라우저에서 카메라 권한을 허용했는지 확인해 주세요.</p>
+    <p>아이폰은 <b>설정 › Safari › 카메라</b>, 안드로이드는 <b>Chrome › 설정 › 사이트 설정 › 카메라</b>에서 이 페이지를 허용하면 됩니다.</p>
+    <p>그래도 안 되면 https 주소로 다시 열어 주세요.</p>
+    <span class="code" id="error-code"></span>
+    <button id="retry-btn" type="button">다시 시도</button>
+  </div>
+</div>
+
+<script src="./vendor/aframe.min.js"></script>
+<script src="./vendor/mindar-image-aframe.prod.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     크로마키(초록 배경 제거) 컴포넌트
+     - 배경 초록(#00FF00 계열)만 지우고, 해로 머리 위 '잎'의 진한 초록은 살립니다.
+     - 경계의 초록 테두리(스필)는 이웃 픽셀 검사 + 디스필로 정리합니다.
+     ========================================================= */
+  var VERTEX_SHADER = [
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vUv = uv;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAGMENT_SHADER = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uMap;',
+    'uniform vec2 uTexel;',
+    'uniform float uEdgeMin;',    // 초록 과잉도 하한
+    'uniform float uEdgeMax;',    // 초록 과잉도 상한
+    'uniform float uBrightMin;',  // 밝기 하한 (잎 초록 보호)
+    'uniform float uBrightMax;',  // 밝기 상한
+    '',
+    '// 초록 배경일수록 1에 가까운 값',
+    'float keyAmount(vec3 c) {',
+    '  float excess = c.g - (c.r + c.b) * 0.5;',   // 배경 ≈0.84 / 잎 ≈0.50 / 노랑 ≈0.19
+    '  float kEdge = smoothstep(uEdgeMin, uEdgeMax, excess);',
+    '  float kBright = smoothstep(uBrightMin, uBrightMax, c.g);', // 잎(g≈0.66)은 여기서 걸러짐
+    '  return kEdge * kBright;',
+    '}',
+    '',
+    'void main() {',
+    '  vec3 c = texture2D(uMap, vUv).rgb;',
+    '  float k0 = keyAmount(c);',
+    '',
+    '  // 이웃 8픽셀 검사: 실루엣 바로 바깥의 초록 테두리를 함께 지웁니다.',
+    '  vec2 t = uTexel * 2.0;',
+    '  float kn = 0.0;',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2( t.x,  0.0)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2(-t.x,  0.0)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2( 0.0,  t.y)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2( 0.0, -t.y)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2( t.x,  t.y)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2(-t.x, -t.y)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2( t.x, -t.y)).rgb));',
+    '  kn = max(kn, keyAmount(texture2D(uMap, vUv + vec2(-t.x,  t.y)).rgb));',
+    '',
+    '  float alpha = (1.0 - k0) * (1.0 - 0.9 * pow(kn, 1.5));',
+    '  if (alpha < 0.03) discard;',
+    '',
+    '  // 반투명 가장자리의 초록 번짐(스필) 제거',
+    '  float despill = (1.0 - alpha) * 0.85;',
+    '  float g = mix(c.g, max(c.r, c.b) + 0.04, despill);',
+    '',
+    '  gl_FragColor = vec4(c.r, g, c.b, alpha);',
+    '}'
+  ].join('\n');
+
+  AFRAME.registerComponent('ar-chroma-video', {
+    schema: {
+      src: { type: 'selector' },
+      width: { default: 1 },
+      height: { default: 0.5625 }
+    },
+
+    init: function () {
+      var video = this.data.src;
+      if (!video) { console.error('[AR] video element를 찾지 못했습니다'); return; }
+
+      var texture = new THREE.VideoTexture(video);
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      if ('colorSpace' in texture && THREE.NoColorSpace) {
+        texture.colorSpace = THREE.NoColorSpace; // 원본 색 그대로 사용 (임계값 계산 기준)
+      }
+
+      var material = new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: texture },
+          uTexel: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
+          uEdgeMin: { value: 0.45 },
+          uEdgeMax: { value: 0.62 },
+          uBrightMin: { value: 0.74 },
+          uBrightMax: { value: 0.86 }
+        },
+        vertexShader: VERTEX_SHADER,
+        fragmentShader: FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false
+      });
+
+      var geometry = new THREE.PlaneGeometry(this.data.width, this.data.height);
+      var mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(0, 0, 0.002);
+      mesh.renderOrder = 2;
+
+      this.mesh = mesh;
+      this.material = material;
+      this.texture = texture;
+      this.el.object3D.add(mesh);
+
+      var play = function () {
+        var p = video.play();
+        if (p && p.catch) { p.catch(function () {}); }
+      };
+      play();
+      video.addEventListener('loadeddata', play);
+
+      // 실제 영상 크기로 텍셀 값 보정
+      var self = this;
+      var updateTexel = function () {
+        if (!video.videoWidth) { return; }
+        self.material.uniforms.uTexel.value.set(1 / video.videoWidth, 1 / video.videoHeight);
+      };
+      updateTexel();
+      video.addEventListener('loadedmetadata', updateTexel);
+    },
+
+    remove: function () {
+      if (this.el.object3D && this.mesh) { this.el.object3D.remove(this.mesh); }
+      if (this.mesh) { this.mesh.geometry.dispose(); }
+      if (this.material) { this.material.dispose(); }
+      if (this.texture) { this.texture.dispose(); }
+    }
+  });
+
+  /* =========================================================
+     화면 흐름
+     ========================================================= */
+  var sceneEl = document.querySelector('a-scene');
+  var video = document.getElementById('ar-video');
+  var startScreen = document.getElementById('start-screen');
+  var startBtn = document.getElementById('start-btn');
+  var scanHint = document.getElementById('scanhint');
+  var soundBtn = document.getElementById('sound-btn');
+  var frame = document.getElementById('frame');
+  var errorScreen = document.getElementById('error');
+  var errorMsg = document.getElementById('error-msg');
+  var errorCode = document.getElementById('error-code');
+
+  var arSystem = sceneEl.systems['mindar-image-system'];
+  var started = false;
+  var arReady = false;
+  var readyTimer = null;
+
+  function showError(message, code) {
+    errorScreen.classList.remove('hidden');
+    if (message) { errorMsg.textContent = message; }
+    errorCode.textContent = code ? String(code) : '';
+    frame.classList.remove('show');
+    scanHint.classList.remove('show');
+    startScreen.classList.add('hidden');
+  }
+
+  // MindAR: 카메라·타깃 준비가 끝나면 arReady, 실패하면 arError 를 scene 에서 보냅니다.
+  function markReady() {
+    if (arReady) { return; }
+    arReady = true;
+    if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
+    startScreen.classList.add('hidden');
+    frame.classList.add('show');
+    scanHint.classList.add('show');
+    soundBtn.classList.add('show');
+  }
+
+  function markFailed(detail) {
+    if (readyTimer) { clearTimeout(readyTimer); readyTimer = null; }
+    started = false;
+    arReady = false;
+    startBtn.disabled = false;
+    startBtn.textContent = '카메라 켜고 시작하기';
+    var msg = '카메라를 열 수 없어요. 브라우저에서 카메라 권한을 허용했는지 확인해 주세요.';
+    if (detail === 'VIDEO_FAIL') {
+      msg = '카메라 사용이 거부되었거나 이 브라우저에서 카메라를 쓸 수 없어요.';
+    } else if (detail === 'timeout') {
+      msg = '카메라를 여는 데 시간이 오래 걸려요. 페이지를 새로고침한 뒤 다시 시도해 주세요.';
+    }
+    showError(msg, detail ? String(detail) : '');
+  }
+
+  sceneEl.addEventListener('arReady', markReady);
+  sceneEl.addEventListener('arError', function (evt) {
+    markFailed((evt && evt.detail && evt.detail.error) ? evt.detail.error : 'VIDEO_FAIL');
+  });
+
+  function beginAR() {
+    if (started || arReady) { return; }
+    started = true;
+    startBtn.disabled = true;
+    startBtn.textContent = '카메라 켜는 중…';
+
+    // 사용자 제스처 안에서 영상도 함께 재생 (아이폰 사운드 정책 대응)
+    var p = video.play();
+    if (p && p.catch) { p.catch(function () {}); }
+
+    try {
+      arSystem.start();
+    } catch (err) {
+      markFailed(err && (err.message || String(err)));
+      return;
+    }
+
+    // 15초 안에 준비되지 않으면 안내
+    readyTimer = setTimeout(function () {
+      if (!arReady) { markFailed('timeout'); }
+    }, 15000);
+  }
+
+  startBtn.addEventListener('click', beginAR);
+  document.getElementById('retry-btn').addEventListener('click', function () {
+    errorScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    started = false;
+    startBtn.disabled = false;
+    startBtn.textContent = '카메라 켜고 시작하기';
+  });
+
+
+  // 소리 켜기 / 끄기
+  soundBtn.addEventListener('click', function () {
+    if (video.muted) {
+      video.muted = false;
+      var p = video.play();
+      if (p && p.catch) { p.catch(function () {}); }
+      soundBtn.textContent = '🔊 소리 끄기';
+    } else {
+      video.muted = true;
+      soundBtn.textContent = '🔈 소리 켜기';
+    }
+  });
+
+  // 대상 인식 상태 표시
+  var targetEl = document.getElementById('target');
+  var foundTimer = null;
+  targetEl.addEventListener('targetFound', function () {
+    if (foundTimer) { clearTimeout(foundTimer); }
+    scanHint.textContent = '찾았어요! 두 친구가 춤을 춰요 🎉';
+    scanHint.classList.add('found');
+    frame.classList.remove('show');
+    foundTimer = setTimeout(function () {
+      scanHint.classList.remove('show');
+    }, 2600);
+  });
+  targetEl.addEventListener('targetLost', function () {
+    if (foundTimer) { clearTimeout(foundTimer); }
+    scanHint.textContent = '해로·토로 사진을 카메라로 비춰 보세요!';
+    scanHint.classList.remove('found');
+    scanHint.classList.add('show');
+    frame.classList.add('show');
+  });
+
+  /* 디버그용 미리보기: 초록이 잘 지워지는지만 카메라 없이 확인 (?preview=1) */
+  if (/[?&]preview=1/.test(location.search)) {
+    sceneEl.addEventListener('loaded', function () {
+      startScreen.classList.add('hidden');
+      soundBtn.classList.add('show');
+      document.body.style.background = '#242a3a';
+      var probe = document.createElement('a-entity');
+      probe.setAttribute('ar-chroma-video', 'src: #ar-video; width: 1.2; height: 0.675');
+      probe.setAttribute('position', '0 0 -1.6');
+      sceneEl.appendChild(probe);
+    });
+  }
+})();
+</script>
+</body>
+</html>
