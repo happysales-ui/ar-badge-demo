@@ -372,7 +372,10 @@
   var errorMsg = document.getElementById('error-msg');
   var errorCode = document.getElementById('error-code');
 
-  var arSystem = sceneEl.systems['mindar-image-system'];
+  // MindAR 시스템은 scene 이 초기화된 뒤에 생기므로, 쓸 때마다 가져온다.
+  function getArSystem() {
+    return (sceneEl && sceneEl.systems) ? sceneEl.systems['mindar-image-system'] : null;
+  }
   var started = false;
   var arReady = false;
   var readyTimer = null;
@@ -428,6 +431,11 @@
     if (p && p.catch) { p.catch(function () {}); }
 
     try {
+      var arSystem = getArSystem();
+      if (!arSystem) {
+        markFailed('AR 엔진을 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
       arSystem.start();
     } catch (err) {
       markFailed(err && (err.message || String(err)));
@@ -484,16 +492,19 @@
   });
 
   /* 디버그용 미리보기: 초록이 잘 지워지는지만 카메라 없이 확인 (?preview=1) */
-  if (/[?&]preview=1/.test(location.search)) {
-    sceneEl.addEventListener('loaded', function () {
-      startScreen.classList.add('hidden');
-      soundBtn.classList.add('show');
-      document.body.style.background = '#242a3a';
-      var probe = document.createElement('a-entity');
-      probe.setAttribute('ar-chroma-video', 'src: #ar-video; width: 1.2; height: 0.675');
-      probe.setAttribute('position', '0 0 -1.6');
-      sceneEl.appendChild(probe);
-    });
+  function setupPreview() {
+    startScreen.classList.add('hidden');
+    soundBtn.classList.add('show');
+    document.body.style.background = '#242a3a';
+    var probe = document.createElement('a-entity');
+    probe.setAttribute('ar-chroma-video', 'src: #ar-video; width: 1.2; height: 0.675');
+    probe.setAttribute('position', '0 0 -1.6');
+    sceneEl.appendChild(probe);
+    var p = video.play();
+    if (p && p.catch) { p.catch(function () {}); }
+  }
+  if (/[?&]preview=1/.test(location.search) && sceneEl) {
+    if (sceneEl.hasLoaded) { setupPreview(); } else { sceneEl.addEventListener('loaded', setupPreview); }
   }
 })();
 </script>
